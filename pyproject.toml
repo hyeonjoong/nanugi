@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nanugi"
+version = "0.1.0"
+description = "Estimate which tasks are likely to touch the same files before you give them to several agents."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Hyeon-Joong Kim" }]
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["agents", "claude-code", "git", "merge-conflicts", "parallel", "planning"]
+classifiers = ["Intended Audience :: Developers", "Programming Language :: Python :: 3", "Topic :: Software Development"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-xdist>=3"]
+
+[project.scripts]
+nanugi = "nanugi.cli:main"
+
+[project.urls]
+Source = "https://github.com/hyeonjoong/nanugi"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "tools", "examples", "docs", "README.md", "README.ko.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 220
+lint.select = ["E", "F", "I", "B", "UP", "W"]

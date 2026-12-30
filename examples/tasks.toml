@@ -1,0 +1,35 @@
+# nanugi plan examples/tasks.toml --repo PATH_TO_A_CLONE_OF_FLASK
+
+[[task]]
+name = "Stream large JSON responses"
+description = "Add a streaming option to `jsonify` so that long lists are not built in memory."
+minutes = 40
+
+[[task]]
+name = "Custom JSON provider docs"
+description = "Explain in docs/api.rst how to replace the JSON provider."
+files = ["docs/api.rst"]
+minutes = 20
+
+[[task]]
+name = "Partitioned session cookie"
+description = "Let `SecureCookieSessionInterface` set the Partitioned attribute from a new config key."
+files = ["src/flask/sessions.py"]
+minutes = 30
+
+[[task]]
+name = "Session cookie name per blueprint"
+description = "`SecureCookieSessionInterface.get_cookie_name` should look at the blueprint first."
+files = ["src/flask/sessions.py", "src/flask/sansio/blueprints.py"]
+minutes = 30
+
+[[task]]
+name = "CLI routes as JSON"
+description = "Add --json to the `routes_command` in flask.cli."
+minutes = 25
+
+[[task]]
+name = "Document the JSON routes output"
+files = ["docs/cli.rst"]
+after = ["CLI routes as JSON"]
+minutes = 10
