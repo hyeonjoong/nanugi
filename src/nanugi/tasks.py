@@ -1,6 +1,7 @@
 """Reading the task list."""
 from __future__ import annotations
 
+import hashlib
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -23,7 +24,12 @@ class Task:
 
     @property
     def id(self) -> str:
-        return re.sub(r"[^\w]+", "-", self.name.lower()).strip("-") or "task"
+        full = re.sub(r"[^\w]+", "-", self.name.lower()).strip("-") or "task"
+        raw = full.encode("utf-8", "replace")
+        if len(raw) <= 120:
+            return full
+        # It names a file and a branch, and file systems stop at 255 bytes. The hash keeps long names with the same start apart.
+        return raw[:100].decode("utf-8", "ignore").rstrip("-") + "-" + hashlib.sha256(raw).hexdigest()[:8]
 
 
 _HEAD = re.compile(r"^#{2,6}\s+(.+?)\s*#*$")
@@ -92,21 +98,30 @@ def _markdown(text: str) -> list[Task]:
         lines.append((line, fence))
     headings = any(_HEAD.match(line) and not f for line, f in lines)
     out: list[Task] = []
+    under = None  # "files:" or "after:" with nothing behind it, so the items below belong to it
     for line, fenced in lines:
         m = None if fenced else (_HEAD if headings else _ITEM).match(line)
         if m:
             name, _, rest = (m.group(1), "", "") if headings else m.group(1).partition(": ")
             out.append(Task(name.strip().strip("*").strip(), rest.strip()))
+            under = None
             continue
         if not out:
             continue
         t, k = out[-1], None if fenced else _KEY.match(line)
+        item = None if fenced or k or not under else _ITEM.match(line.strip())
+        if item and (under == "after" or not re.search(r"\s", item.group(1).strip())):
+            getattr(t, under).append(item.group(1).strip().strip("`"))
+            continue
+        if line.strip():
+            under = None
         if k:
             key, value = k.group(1).lower(), k.group(2)
+            under = key if key != "minutes" and not value.strip() else None
             if key == "minutes":
                 t.minutes = _minutes(value.strip(), t.name)
             else:
-                getattr(t, key).extend(x.strip().strip("`") for x in value.split(",") if x.strip().strip("`"))
+                getattr(t, key).extend(x.strip().strip("`") for x in re.split(r",(?![^{}]*\})", value) if x.strip().strip("`"))
         elif line.strip():
             t.description = f"{t.description}\n{line.strip()}".strip()
     return out
@@ -119,7 +134,7 @@ def check(tasks: list[Task]) -> list[Task]:
             raise NanugiError(f'Two tasks have the name "{t.name}" or one that differs only in punctuation.')
         ids[t.id] = t
     for t in tasks:
-        t.files = [f.replace("\\", "/").removeprefix("./") for f in t.files]
+        t.files = [f.strip().replace("\\", "/").removeprefix("./") or "." for f in t.files if f.strip()]
         after = []
         for a in t.after:
             other = ids.get(Task(a).id)

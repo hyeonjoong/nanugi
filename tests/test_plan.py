@@ -188,6 +188,47 @@ def test_listed_files_that_do_not_exist_yet(shop):
     assert len(plan.make([Task("One", files=["shop/new.py"]), Task("Two", files=["shop/newer.py"])], index, threshold=1.0).waves) == 1
 
 
+def test_listed_but_not_found_is_said(shop, tmp_path_factory, capsys):
+    f = tmp_path_factory.mktemp("list") / "t.md"
+    f.write_text("## One\nfiles: shop/*.rs, shop/crat.py\n## Two\nfiles: docs/*.{md,rst}, docs/guide.md\n", encoding="utf-8")
+    assert main(["plan", str(f), "--repo", str(shop.path)]) == 0
+    part = capsys.readouterr().out.split("Listed, but not in the last commit\n")[1].split("\n\n")[0]
+    assert part.split("\n") == [
+        "  One: shop/*.rs (matches no file)",
+        "  One: shop/crat.py (not there. Fine if the task creates it, otherwise check the spelling)",
+        "  Two: docs/*.{md,rst} (matches no file. Write one pattern for each choice, {a,b} is not understood)",
+    ]
+    assert main(["files", str(f), "--repo", str(shop.path)]) == 0
+    assert "\n        shop/*.rs  (listed in the task, matches no file)\n" in capsys.readouterr().out
+    assert main(["plan", str(f), "--repo", str(shop.path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["absent"][0] == {"task": "one", "file": "shop/*.rs"}
+    f.write_text("## One\nfiles: shop/*.py\n", encoding="utf-8")
+    assert main(["plan", str(f), "--repo", str(shop.path)]) == 0
+    assert "Listed, but" not in capsys.readouterr().out
+
+
+def test_a_dot_is_the_whole_repository(shop):
+    index = Index(Repo(shop.path))
+    for other in ("shop/mail.py", "new/file.py"):
+        p = plan.make([Task("All", files=["."]), Task("One", files=[other])], index, threshold=1.0)
+        assert len(p.waves) == 2 and p.pairs[0].apart
+    assert set(index.match(".")) == set(index.files)
+
+
+def test_a_listed_folder_is_one_line_in_the_briefs(shop):
+    p = plan.make([Task("Shop", files=["shop/"]), Task("Guide", files=["docs/guide.md"])], Index(Repo(shop.path)), threshold=1.0)
+    assert len(p.waves) == 1
+    assert "- shop/\n" in plan.brief(p, "shop") and "- shop/cart.py" not in plan.brief(p, "shop")
+    assert "- shop/ (Shop is working on it)\n" in plan.brief(p, "guide") and "- shop/cart.py" not in plan.brief(p, "guide")
+
+
+def test_a_very_long_name_can_be_written(shop, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("list")
+    (folder / "t.md").write_text("- " + "word " * 60 + "\n- Other\n", encoding="utf-8")
+    assert main(["plan", str(folder / "t.md"), "--repo", str(shop.path), "-o", str(folder / "out")]) == 0
+    assert len(list((folder / "out").iterdir())) == 3
+
+
 def test_files_are_never_written_over(shop, listed, capsys):
     out = listed.parent / "out"
     out.mkdir()

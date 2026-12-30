@@ -38,6 +38,7 @@ class Plan:
     shared: list[str]
     commits: int
     threshold: float
+    absent: list[tuple[str, str]] = field(default_factory=list)  # (task, what it lists and the commit does not have)
 
     def task(self, id: str) -> Task:
         return next(t for t in self.tasks if t.id == id)
@@ -162,7 +163,20 @@ def make(tasks: list[Task], index: Index, agents: int | None = None, threshold: 
                     best[g.path] = (g.p, i)
         for f, (_, i) in best.items():
             owns[i].append(f)
-    return Plan(index.rev, tasks, guesses, pairs, waves, max(map(len, waves)), owns, shared, len(index.commits), threshold)
+    return Plan(index.rev, tasks, guesses, pairs, waves, max(map(len, waves)), owns, shared, len(index.commits), threshold, [(t.id, f) for t in tasks for f in index.absent(t)])
+
+
+def missing(pattern: str) -> str:
+    """Why a listed file or pattern was not found."""
+    if re.search(r"\{[^{}]*,[^{}]*\}", pattern):
+        return "matches no file. Write one pattern for each choice, {a,b} is not understood"
+    return "matches no file" if re.search(r"[*?]", pattern) else "not there. Fine if the task creates it, otherwise check the spelling"
+
+
+def area(plan: Plan, id: str) -> list[str]:
+    """What the task lists, and the expected files that this does not cover already. A folder stays one line."""
+    listed = plan.task(id).files
+    return sorted({*listed, *(f for f in plan.owns[id] if not any(covers(p, f) for p in listed))})
 
 
 def _count(n: int, word: str) -> str:
@@ -210,6 +224,9 @@ def show(plan: Plan, every: bool = False) -> str:
             best = next((g for g in plan.guesses[i] if g.path not in plan.shared), None)
             unsure = f"unsure, best guess {best.path} {best.p:.0%}. " if best and best.p >= 0.05 else "no file could be predicted. "
             out.append("      " + (", ".join(likely[:4]) + more or unsure + "List files for a better estimate"))
+    if plan.absent:
+        out += ["", "Listed, but not in the last commit"]
+        out += [f"  {plan.task(i).name}: {f} ({missing(f)})" for i, f in plan.absent]
     first = before(plan.tasks)
     ordered = {frozenset((i, j)) for i in first for j in first[i]}  # "after" separates these already
     shown = sorted((p for p in plan.pairs if every or p.apart and frozenset((p.a, p.b)) not in ordered), key=lambda p: -p.risk)
@@ -237,11 +254,11 @@ def brief(plan: Plan, id: str) -> str:
     if t.description:
         out += [t.description, ""]
     out += [f"Wave {plan.wave(id) + 1} of {len(plan.waves)}. Work on your own branch named {id}, and commit there. Do not merge.", ""]
-    mine = sorted({*plan.owns[id], *t.files})
+    mine = area(plan, id)
     out += ["## Your files", ""]
     out += [f"- {f}" for f in mine] or ["None could be predicted. Find them yourself, and stay out of the files below."]
     out += ["", "This is an estimate. You may change or add other files if the task needs it, except the ones below.", "", "## Do not touch", ""]
-    theirs = [f"- {f} ({plan.task(i).name} is working on it)" for i in wave if i != id for f in sorted({*plan.owns[i], *plan.task(i).files} - set(mine))]
+    theirs = [f"- {f} ({plan.task(i).name} is working on it)" for i in wave if i != id for f in area(plan, i) if f not in mine]
     kinds = [f"- {f} (left to whoever merges; put the line you would add in your final message)" for f in plan.shared]
     out += theirs + kinds or ["Nothing in particular."]
     if theirs or kinds:
@@ -266,6 +283,7 @@ def as_dict(plan: Plan) -> dict:
         "threshold": plan.threshold,
         "waves": plan.waves,
         "shared": plan.shared,
+        "absent": [{"task": i, "file": f} for i, f in plan.absent],
         "tasks": [
             {"id": t.id, "name": t.name, "files": t.files, "owns": plan.owns[t.id], "estimate": [{"path": g.path, "chance": round(g.p, 3), "why": g.why} for g in plan.guesses[t.id] if g.p >= 0.1]}
             for t in plan.tasks

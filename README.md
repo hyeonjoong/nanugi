@@ -51,6 +51,8 @@ files = ["docs/config.rst"]
 after = ["Partitioned session cookie"]
 ```
 
+`files` takes paths from the top of the repository, folders, and patterns with `*`, `**` and `?`. The plan names every entry that matches nothing in the last commit.
+
 Markdown works too, with a `##` heading or a list item for each task ([example](https://github.com/hyeonjoong/nanugi/blob/main/examples/tasks.md)). Then, in the repository:
 
 ```bash

@@ -49,6 +49,12 @@ def test_reasons(shop):
     assert by["tests/test_cart.py"].x["test"] == 1 and by["tests/test_cart.py"].x["import"] == 1
 
 
+def test_korean_particles(shop):
+    index = Index(Repo(shop.path))
+    for text, why in (("cart.py를 고친다", "named in the task"), ("shop/cart.py에서 오류", "named in the task"), ("add_item을 고친다", "defines add_item")):
+        assert {g.path: g.why for g in index.estimate(Task(text))}["shop/cart.py"] == why
+
+
 def test_patterns(shop):
     index = Index(Repo(shop.path))
     assert index.match("shop") == index.match("shop/**") == ["shop/__init__.py", "shop/cart.py", "shop/mail.py", "shop/price.py"]

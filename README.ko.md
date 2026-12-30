@@ -12,7 +12,7 @@
 pip install git+https://github.com/hyeonjoong/nanugi
 ```
 
-`tasks.toml`에 작업을 적습니다. 이름만 있으면 되고, 파일을 하나라도 적으면 훨씬 정확해집니다. 마크다운 목록도 됩니다([예시](https://github.com/hyeonjoong/nanugi/blob/main/examples/tasks.md)).
+`tasks.toml`에 작업을 적습니다. 이름만 있으면 되고, 파일을 하나라도 적으면 훨씬 정확해집니다. 마크다운 목록도 됩니다([예시](https://github.com/hyeonjoong/nanugi/blob/main/examples/tasks.md)). `files`에는 저장소 맨 위에서 시작하는 경로, 폴더, `*`와 `**`와 `?`를 쓴 패턴을 적습니다. 마지막 커밋에 맞는 파일이 없는 항목은 계획에 따로 알려 줍니다.
 
 ```toml
 [[task]]

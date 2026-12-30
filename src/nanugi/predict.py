@@ -126,12 +126,18 @@ class Index:
 
     def match(self, pattern: str) -> list[str]:
         pattern = pattern.replace("\\", "/").removeprefix("./")
+        if pattern in ("", "."):
+            return list(self.files)
         if pattern in self.files:
             return [pattern]
         if pattern.endswith("/") or not re.search(r"[*?]", pattern) and any(f.startswith(pattern + "/") for f in self.files):
             pattern = pattern.rstrip("/") + "/**"
         rx = re.compile(_glob(pattern))
         return [f for f in self.files if rx.fullmatch(f)]
+
+    def absent(self, task: Task) -> list[str]:
+        """What the task lists and the commit does not have: new files, misspelled ones, and patterns that match nothing."""
+        return [f for f in task.files if not self.match(f)]
 
     def _similar(self, text: str) -> tuple[dict[str, float], dict[str, int], int]:
         """Files changed by the past commits whose subject is closest to the text."""
@@ -179,7 +185,9 @@ class Index:
             if not hits and not re.search(r"[*?]", pattern):  # [ is part of a name, as in app/[id]/page.tsx
                 put(pattern.replace("\\", "/").removeprefix("./"), "listed", 1.0, "listed in the task, does not exist yet")
         text = task.text
-        for token in set(re.findall(r"[\w./\\@-]+", text)):
+        tokens = set(re.findall(r"[\w./\\@-]+", text))
+        tokens |= {m.group() for t in tokens if (m := re.match(r".*[\x00-\x7f]", t))}  # Korean and Japanese attach particles, as in "cart.py를"
+        for token in tokens:
             token = token.replace("\\", "/").strip(".-").removeprefix("./")
             hits = [token] if token in self.files else []
             if not hits and "." in token:
@@ -191,7 +199,8 @@ class Index:
             for f in hits if len(hits) <= 5 else []:
                 put(f, "named", 1 / len(hits), "named in the task")
         quoted = set(re.findall(r"[A-Za-z_$][\w$]*", " ".join(re.findall(r"`([^`\n]+)`", text))))
-        idents = quoted | {t for t in re.findall(r"[A-Za-z_$][\w$]*", text) if "_" in t.strip("_") or re.search(r"[a-z][A-Z]", t)} | set(re.findall(r"([A-Za-z_$][\w$]*)\(", text))
+        found = {*re.findall(r"[A-Za-z_$][\w$]*", text), *re.findall(r"[A-Za-z_$][A-Za-z0-9_$]*", text)}
+        idents = quoted | {t for t in found if "_" in t.strip("_") or re.search(r"[a-z][A-Z]", t)} | set(re.findall(r"([A-Za-z_$][\w$]*)\(", text))
         for name in idents:
             homes = [f for f in self.graph.defs.get(name, ()) if not test_stem(f)]
             for f in homes if len(homes) <= 5 else []:
@@ -253,7 +262,7 @@ def _glob(pattern: str) -> str:
 
 def covers(pattern: str, path: str) -> bool:
     """Is path what the pattern names: the file itself, something in that folder, or a match."""
-    return path == pattern or path.startswith(pattern.rstrip("/") + "/") or bool(re.fullmatch(_glob(pattern), path))
+    return pattern == "." or path == pattern or path.startswith(pattern.rstrip("/") + "/") or bool(re.fullmatch(_glob(pattern), path))
 
 
 def _sigmoid(z: float) -> float:

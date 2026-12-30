@@ -1,7 +1,7 @@
 import pytest
 
 from nanugi.git import NanugiError
-from nanugi.tasks import load
+from nanugi.tasks import Task, load
 
 
 def read(tmp_path, text, name="t.md"):
@@ -27,6 +27,22 @@ def test_markdown_list(tmp_path):
     assert (b.name, b.after) == ("Write docs", ["fix-login"])
 
 
+def test_markdown_items_below_a_key(tmp_path):
+    text = "## Fix login\nfiles:\n- a.py\n\n- `lib/*.py`\nafter:\n  - Write docs\nSteps\n- b.py\n## Write docs\nfiles:\n- a.py: the entry point\n"
+    a, b = read(tmp_path, text)
+    assert (a.files, a.after, a.description) == (["a.py", "lib/*.py"], ["write-docs"], "Steps\n- b.py")
+    assert (b.files, b.description) == ([], "- a.py: the entry point")
+    a, b = read(tmp_path, "- Fix login\n  files:\n  - a.py\n- Write docs\n")
+    assert (a.files, b.name, b.files) == (["a.py"], "Write docs", [])
+
+
+def test_long_names_fit_a_file_name():
+    a, b, c = Task("word " * 60 + "one"), Task("word " * 60 + "two"), Task("장바구니 할인 " * 30)
+    assert a.id != b.id and a.id == Task(a.name.upper()).id
+    assert all(len(t.id.encode()) < 120 and "--" not in t.id for t in (a, b, c)) and c.id.startswith("장바구니-할인-")
+    assert Task("a" * 120).id == "a" * 120
+
+
 @pytest.mark.parametrize("text, says", [
     ("", "has no tasks"),
     ("[[task]]\n", "Task 1 has no name"),
@@ -47,3 +63,5 @@ def test_mistakes_are_explained(tmp_path, text, says):
 
 def test_paths_are_written_one_way(tmp_path):
     assert read(tmp_path, "- One\n  files: ./a/b.py, c\\d.py\n")[0].files == ["a/b.py", "c/d.py"]
+    assert read(tmp_path, "- One\n  files: ./, src/*.{ts,tsx}, b.py\n")[0].files == [".", "src/*.{ts,tsx}", "b.py"]
+    assert read(tmp_path, "[[task]]\nname='a'\nfiles=['', ' a.py ', '.']", "t.toml")[0].files == ["a.py", "."]

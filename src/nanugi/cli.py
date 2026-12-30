@@ -78,6 +78,9 @@ def run(a) -> int:
             print(plan.clean(t.name))
             for g in index.estimate(t)[: a.n]:
                 print(plan.clean(f"  {g.p:4.0%}  {g.path}  ({g.why})"))
+            for f in index.absent(t):
+                if "*" in f or "?" in f:  # a plain name is in the estimate above
+                    print(plan.clean(f"        {f}  (listed in the task, {plan.missing(f)})"))
     elif a.cmd == "check":
         given = {}
         for item in a.branch:
